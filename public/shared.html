@@ -96,10 +96,12 @@ batch.onclick=async()=>{
     const remove=el('button','swipe-delete','删除');
     remove.setAttribute('aria-label','删除共享文件 '+f.name);
     remove.onclick=async()=>{
-      if(!confirm('删除「'+f.name+'」的共享副本？其他设备也将无法下载。')){swipe.scrollLeft=0;return;}
       remove.disabled=true;
       try{await api('/api/files/'+encodeURIComponent(f.id),{method:'DELETE'});choices.delete(f.id);}
-      catch(err){window.alert(err.message);}
+      catch(err){
+        const feedback=document.getElementById('batch-status');
+        feedback.hidden=false;feedback.textContent='删除失败：'+err.message;
+      }
       finally{remove.disabled=false;swipe.scrollLeft=0;await refresh();}
     };
     swipe.append(row,remove);

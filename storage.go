@@ -24,6 +24,19 @@ func diskName(name string) string {
 // The payload lives in its own directory so even a file called meta.json keeps its name.
 func payloadPath(dir, name string) string { return filepath.Join(dir, "files", diskName(name)) }
 
+// A completed upload becomes visible at the directory rename, after its payload
+// is closed and its metadata has been written. Both upload routes use it.
+func publishFile(store, staging string, f File) error {
+	b, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(filepath.Join(staging, "meta.json"), b, 0600); err != nil {
+		return err
+	}
+	return os.Rename(staging, filepath.Join(store, f.ID))
+}
+
 func migrateStorage(store string) error {
 	entries, err := os.ReadDir(store)
 	if err != nil {

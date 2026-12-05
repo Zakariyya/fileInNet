@@ -172,8 +172,7 @@ func registerUploads(mux *http.ServeMux, store string, reply func(http.ResponseW
 			return
 		}
 		s.file.Created = time.Now().UnixMilli()
-		b, _ := json.Marshal(s.file)
-		if os.WriteFile(filepath.Join(s.dir, "meta.json"), b, 0600) != nil || os.Rename(s.dir, filepath.Join(store, id)) != nil {
+		if publishFile(store, s.dir, s.file) != nil {
 			fail(w, 500, "无法发布文件")
 			return
 		}

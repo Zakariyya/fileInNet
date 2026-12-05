@@ -151,7 +151,7 @@ app.get('/api/files/:id/qr', async (req, res) => {
   if (!origin) return res.status(503).json({ error: '请连接局域网后重启程序' });
   res.type('png').send(await QRCode.toBuffer(`${origin}/receive/${file.id}`, { width: 320, margin: 4 }));
 });
-const mediaTypes=JSON.parse(await readFile(path.join(root,'media-types.json'),'utf8'));
+const mediaTypes=JSON.parse(await readFile(path.join(root,'public','media-types.json'),'utf8'));
 app.get('/media/:id',async(req,res)=>{
   const f=await metadata(req.params.id);
   const type=mediaTypes[path.extname(f.name).slice(1).toLowerCase()];

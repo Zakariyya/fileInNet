@@ -2,3 +2,4 @@ node_modules/
 /storage/*
 !/storage/.gitkeep
 /近传.exe
+/dist/

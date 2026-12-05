@@ -22,7 +22,7 @@ import (
 	qr "github.com/skip2/go-qrcode"
 )
 
-//go:embed media-types.json
+//go:embed public/media-types.json
 var mediaTypeData []byte
 
 //go:embed public/*
@@ -47,7 +47,7 @@ func newID() string {
 	b[8] = b[8]&63 | 128
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
-func app(store, ip string, port int) http.Handler {
+func app(store, ip string, port int) (http.Handler, func()) {
 	origin := ""
 	if ip != "" {
 		origin = fmt.Sprintf("http://%s:%d", ip, port)
@@ -155,8 +155,7 @@ func app(store, ip string, port int) http.Handler {
 			device = ""
 		}
 		f := File{ID: newID(), Name: name, Size: size, Created: time.Now().UnixMilli(), Device: device}
-		b, _ := json.Marshal(f)
-		if os.WriteFile(filepath.Join(tmp, "meta.json"), b, 0600) != nil || os.Rename(tmp, filepath.Join(store, f.ID)) != nil {
+		if publishFile(store, tmp, f) != nil {
 			fail(w, 500, "文件保存失败")
 			return
 		}
@@ -184,8 +183,10 @@ func app(store, ip string, port int) http.Handler {
 					return
 				}
 				w.WriteHeader(204)
+
 			case strings.HasPrefix(r.URL.Path, "/media/"):
 				mediaType := mediaTypes[strings.ToLower(strings.TrimPrefix(filepath.Ext(f.Name), "."))]
+
 				if mediaType == "" {
 					fail(w, 415, "此类型无法预览")
 					return
@@ -212,7 +213,7 @@ func app(store, ip string, port int) http.Handler {
 	})
 	sub, _ := fs.Sub(assets, "public")
 	mux.Handle("GET /", http.FileServer(http.FS(sub)))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h, p, e := net.SplitHostPort(r.Host)
 		if e != nil || p != fmt.Sprint(port) || (h != "127.0.0.1" && h != "localhost" && h != ip) {
 			http.Error(w, "Forbidden", 403)
@@ -228,4 +229,10 @@ func app(store, ip string, port int) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+	return handler, func() {
+		catalogue.mu.Lock()
+		defer catalogue.mu.Unlock()
+		catalogue.changes.close()
+		catalogue.valid = false
+	}
 }

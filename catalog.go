@@ -13,29 +13,29 @@ import (
 	"sync"
 )
 
-// Validate membership and payloads against disk on every list request. Cache
-// only decoded metadata belonging to the same unchanged metadata file.
-type cachedFile struct {
-	info os.FileInfo
-	file File
-}
 type catalog struct {
 	mu       sync.Mutex
 	rows     []File
 	revision uint64
-	metadata map[string]cachedFile
+	ids      map[string]bool
+	changes  directoryChanges
+	valid    bool
 }
 
 func (c *catalog) load(store string, read func(string) (File, error)) ([]File, map[string]bool, uint64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if !c.changes.changed(store) && c.valid {
+		return c.rows, c.ids, c.revision, nil
+	}
+	c.valid = false
 	entries, err := os.ReadDir(store)
 	if err != nil {
 		return nil, nil, 0, err
 	}
 	rows := make([]File, 0, len(entries))
 	ids := make(map[string]bool)
-	cache := make(map[string]cachedFile)
+	cacheable := true
 	for _, entry := range entries {
 		id := entry.Name()
 		if !entry.IsDir() || !validID.MatchString(id) {
@@ -44,25 +44,28 @@ func (c *catalog) load(store string, read func(string) (File, error)) ([]File, m
 		dir := filepath.Join(store, id)
 		info, err := os.Lstat(filepath.Join(dir, "meta.json"))
 		if err != nil || !info.Mode().IsRegular() {
+			if err != nil && !os.IsNotExist(err) {
+				cacheable = false
+			}
 			continue
 		}
-		cached, ok := c.metadata[id]
-		if !ok || !os.SameFile(info, cached.info) || info.Size() != cached.info.Size() || !info.ModTime().Equal(cached.info.ModTime()) {
-			f, err := read(id)
-			if err != nil || f.ID != id {
-				continue
+		f, err := read(id)
+		if err != nil || f.ID != id {
+			if err != nil && !os.IsNotExist(err) {
+				cacheable = false
 			}
-			cached = cachedFile{info, f}
+			continue
 		}
-		f := cached.file
 		payload, err := os.Lstat(payloadPath(dir, f.Name))
 		if err != nil || !payload.Mode().IsRegular() {
+			if err != nil && !os.IsNotExist(err) {
+				cacheable = false
+			}
 			continue
 		}
 		f.Size = payload.Size()
 		rows = append(rows, f)
 		ids[id] = true
-		cache[id] = cached
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].Created == rows[j].Created {
@@ -73,7 +76,8 @@ func (c *catalog) load(store string, read func(string) (File, error)) ([]File, m
 	if !slices.Equal(c.rows, rows) {
 		c.revision++
 	}
-	c.metadata = cache
+	c.ids = ids
+	c.valid = cacheable
 	c.rows = rows
 	return rows, ids, c.revision, nil
 }
@@ -83,7 +87,12 @@ func pageResult(rows []File, revision uint64, q url.Values) map[string]any {
 	if len(rows) > 0 {
 		top = cursor(rows[0])
 	}
-	covered := len(rows)
+	total := len(rows)
+	covered := total
+	var size int64
+	for _, f := range rows {
+		size += f.Size
+	}
 	if boundary := q.Get("ceiling"); boundary != "" {
 		first := sort.Search(len(rows), func(i int) bool { return cursor(rows[i]) <= boundary })
 		covered = len(rows) - first
@@ -97,10 +106,6 @@ func pageResult(rows []File, revision uint64, q url.Values) map[string]any {
 		exts[ext] = true
 	}
 	matched := rows
-	var size int64
-	for _, f := range rows {
-		size += f.Size
-	}
 	if query != "" || len(exts) > 0 {
 		matched = make([]File, 0)
 		for _, f := range rows {
@@ -126,7 +131,7 @@ func pageResult(rows []File, revision uint64, q url.Values) map[string]any {
 	if end < len(matched) {
 		next = cursor(matched[end-1])
 	}
-	return map[string]any{"items": matched[start:end], "page": page, "pages": pages, "total": len(rows), "totalBytes": size, "matched": len(matched), "nextBefore": next, "top": top, "covered": covered, "revision": revision}
+	return map[string]any{"items": matched[start:end], "page": page, "pages": pages, "total": total, "totalBytes": size, "matched": len(matched), "nextBefore": next, "top": top, "covered": covered, "revision": revision}
 }
 func registerCatalog(mux *http.ServeMux, c *catalog, store string, read func(string) (File, error), reply func(http.ResponseWriter, int, any)) {
 	mux.HandleFunc("GET /api/files", func(w http.ResponseWriter, r *http.Request) {

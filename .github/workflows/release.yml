@@ -1,0 +1,36 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test and build
+        shell: pwsh
+        run: ./release.ps1 -Version $env:GITHUB_REF_NAME
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $assets = "dist/$tag/JinChuan-windows-amd64.exe", "dist/$tag/SHA256SUMS.txt"
+          $exeUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$tag/JinChuan-windows-amd64.exe"
+          $notes = "[下载 Windows x64 版近传（EXE）]($exeUrl)。下载后双击即可运行。"
+          $flags = @('--verify-tag', '--generate-notes', '--notes', $notes, '--title', "近传 $tag")
+          if ($tag.Contains('-')) { $flags += '--prerelease' }
+          gh release create $tag @assets @flags
+          exit $LASTEXITCODE

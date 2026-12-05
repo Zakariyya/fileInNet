@@ -56,10 +56,12 @@ function displayQR({path,image,title,help,caption}) {
   $('qr-box').replaceChildren(img);
   $('qr-dialog').showModal();
 }
-async function removeFile(file) {
-  if (!confirm('从共享文件中删除「' + file.name + '」？此操作会删除本机保存的共享副本。')) return;
-  try { await api('/api/files/' + file.id,{method:'DELETE'}); await refresh(); }
+async function removeFile(file, control) {
+  if(control.disabled)return;
+  control.disabled=true;
+  try { await api('/api/files/' + encodeURIComponent(file.id),{method:'DELETE'}); await refresh(); }
   catch (err) { toast(err.message); }
+  finally { control.disabled=false; }
 }
 const pager=createPager(document.getElementById('pager'),refresh);
 function renderFiles(result) {
@@ -78,7 +80,9 @@ function renderFiles(result) {
         await api('/api/files/'+file.id+'/folder',{method:'POST',headers:{'X-Jinchuan-Action':'open-folder'}});
       } catch (err) { toast(err.message); }
     },true));
-    actions.append(button('trash','删除共享副本',() => removeFile(file)));
+    const remove=button('trash','删除共享副本',event => removeFile(file,event.currentTarget));
+    remove.title='删除共享副本（直接删除）';
+    actions.append(remove);
     row.append(typeIcon(file.name),data,actions);
     return row;
   });

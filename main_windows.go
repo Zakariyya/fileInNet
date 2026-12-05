@@ -311,7 +311,9 @@ func main() {
 		return
 	}
 	ip := ipAddress()
-	srv := &http.Server{Handler: app(store, ip, port), ReadHeaderTimeout: 10 * time.Second}
+	handler, closeCatalog := app(store, ip, port)
+	defer closeCatalog()
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(listener) }()
 	local := fmt.Sprintf("http://127.0.0.1:%d/", port)
