@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>共享文件 · 近传</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"></head>
+<body><header><div class="bar"><span class="brand"><span class="logo"><svg><use href="/icons.svg#brand"/></svg></span>近传</span><span class="brand-sub">局域网文件传输</span></div></header>
+<main class="mobile-library"><div class="intro"><h1>共享文件</h1><p>选择文件后点“共享文件”上传到电脑，或勾选列表中的文件下载。左滑文件可删除共享副本。</p></div><section class="library"><div class="library-heading"><div class="title-row"><h2 id="category-heading">全部文件</h2><span class="count" id="count">…</span></div><input type="file" id="mobile-picker" multiple hidden><button class="primary" id="upload"><svg><use href="/icons.svg#upload"/></svg>选择文件</button></div><div class="device-setting"><label class="device-label">上传设备<input id="device-label" type="text" maxlength="40" aria-label="上传设备标签" title="可填写设备型号，例如 iPhone 12"></label></div><section class="queue" id="queue" hidden><div class="queue-top"><h2 id="queue-title">待共享文件</h2><button id="share" class="primary">共享文件</button></div><div id="pending-list"></div></section><p class="metadata batch-status" id="upload-status" role="status" hidden></p><div class="tabs" role="group" aria-label="文件类型"><button aria-pressed="true">全部</button><button aria-pressed="false">图片</button><button aria-pressed="false">视频</button><button aria-pressed="false">音乐</button><button aria-pressed="false">文档</button><button aria-pressed="false">其他</button></div><div class="batch-tools"><label><input id="select-all" type="checkbox" disabled> 全选所有文件</label><span id="selected-count" role="status">已选 0 项</span><button id="batch-download" class="primary" disabled>下载所选</button></div><p id="batch-status" class="metadata batch-status" role="status" hidden></p><div id="list"></div><p class="empty" id="message" role="status">正在读取文件…</p><nav class="pager" id="pager" aria-label="文件列表分页" hidden></nav></section></main>
+<script type="module">
+import {api,el,icon,typeIcon,kind,filterQuery,bytes,createPager,setupDeviceLabel,deviceBadge} from '/common.js';
+import {fileTitle,previewable} from '/media-preview.js';
+import {setupUploadQueue} from '/upload-queue.js';
+setupDeviceLabel();
+const count=document.getElementById('count'), list=document.getElementById('list'), message=document.getElementById('message');
+const picker=document.getElementById('mobile-picker'), upload=document.getElementById('upload');
+const uploadStatus=document.getElementById('upload-status');
+upload.onclick=()=>picker.click();
+const queue=setupUploadQueue(refresh,text=>{
+  uploadStatus.hidden=false;
+  uploadStatus.textContent=text;
+});
+picker.onchange=()=>{
+  if(picker.files.length){
+    uploadStatus.hidden=true;
+    queue.enqueue(picker.files);
+  }
+  picker.value='';
+};
+let files=[], total=0, all=false, request=0, lastRevision;
+let top='',ceiling='',covered=0;
+function fileKey(f){return String(f.created).padStart(16,'0')+'-'+f.id;}
+function implicitlyChosen(f){return all && fileKey(f)<=ceiling;}
+let category='全部';
+document.querySelectorAll('.tabs button').forEach(btn=>btn.onclick=()=>{
+  category=btn.textContent;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+  pager.reset();refresh();
+});
+const pager=createPager(document.getElementById('pager'),refresh);
+// In all mode this map holds exceptions. Otherwise it holds explicit selections.
+const choices=new Map();
+const selectAll=document.getElementById('select-all'),batch=document.getElementById('batch-download');
+let dispatching=false;
+function selectedCount(){if(!all)return choices.size;let n=covered;for(const f of choices.values())n+=implicitlyChosen(f)?-1:1;return Math.max(0,n);}
+function updateSelection(){
+  const n=selectedCount();
+  selectAll.disabled=total===0;
+  selectAll.checked=total>0&&n===total;
+  selectAll.indeterminate=n>0&&n<total;
+  batch.disabled=dispatching||n===0;
+  document.getElementById('selected-count').textContent='已选 '+n+' 项';
+}
+selectAll.onchange=()=>{all=selectAll.checked;ceiling=all?top:'';covered=total;choices.clear();renderPage();refresh();};
+list.onchange=e=>{
+  const f=files.find(f=>f.id===e.target.value);
+  if(!f)return;
+  if(e.target.checked===implicitlyChosen(f))choices.delete(f.id);else choices.set(f.id,f);
+  updateSelection();
+};
+async function* downloadItems(every,chosen,boundary){
+  if(!every){yield* chosen.values();return;}
+  for(const f of chosen.values())if(fileKey(f)>boundary)yield f;
+  let before='';
+  do{
+    const result=await api('/api/files?'+new URLSearchParams({page:1,before,ceiling:boundary,batch:1}));
+    for(const f of result.items)if(!chosen.has(f.id))yield f;
+    before=result.nextBefore;
+  }while(before);
+}
+batch.onclick=async()=>{
+  if(dispatching||!selectedCount())return;
+  const status=document.getElementById('batch-status');
+  dispatching=true;updateSelection();status.hidden=false;
+  let sent=0;
+  try{
+    for await(const f of downloadItems(all,new Map(choices),ceiling)){
+      if(sent)await new Promise(resolve=>setTimeout(resolve,400));
+      const link=el('a');link.href='/download/'+encodeURIComponent(f.id);link.download=f.name;
+      status.textContent='正在请求第 '+(++sent)+' 个文件：'+f.name;
+      link.hidden=true;document.body.append(link);
+      try{link.click();}finally{link.remove();}
+    }
+    status.textContent='已请求下载 '+sent+' 个原文件。若浏览器询问，请允许多文件下载。';
+  }catch{status.textContent='下载队列中断，已请求 '+sent+' 个文件。请检查网络后重试。';}
+  finally{dispatching=false;updateSelection();}
+};function renderPage(){
+  list.replaceChildren(...files.map(f=>{
+    const row=el('div','file-row'), details=el(previewable(f)?'div':'label','file-data'), link=el('a','send-btn');
+    details.append(fileTitle(f),el('div','metadata',kind(f.name).label+' · '+bytes(f.size))); details.lastElementChild.append(deviceBadge(f));
+    link.href='/download/'+encodeURIComponent(f.id);
+    link.download=f.name;
+    link.setAttribute('aria-label','下载 '+f.name);
+    link.append(icon('download'),'下载');
+    const box=el('input','file-check');
+    box.type='checkbox'; box.name='id'; box.id='pick-'+f.id; box.value=f.id;
+    box.checked=implicitlyChosen(f)!==choices.has(f.id); box.setAttribute('aria-label','选择 '+f.name);
+    if(details.tagName==='LABEL')details.htmlFor=box.id;
+    row.append(box,typeIcon(f.name),details,link);
+    const swipe=el('div','swipe-file');
+    const remove=el('button','swipe-delete','删除');
+    remove.setAttribute('aria-label','删除共享文件 '+f.name);
+    remove.onclick=async()=>{
+      if(!confirm('删除「'+f.name+'」的共享副本？其他设备也将无法下载。')){swipe.scrollLeft=0;return;}
+      remove.disabled=true;
+      try{await api('/api/files/'+encodeURIComponent(f.id),{method:'DELETE'});choices.delete(f.id);}
+      catch(err){window.alert(err.message);}
+      finally{remove.disabled=false;swipe.scrollLeft=0;await refresh();}
+    };
+    swipe.append(row,remove);
+    return swipe;
+  }));
+  updateSelection();
+}
+async function refresh(){
+  const serial=++request;
+  try{
+    const query=filterQuery(category,'',pager.page);query.set('ceiling',ceiling);
+    const result=await api('/api/files?'+query);
+    if(serial!==request)return;
+    if(lastRevision!==result.revision && choices.size){
+      const ids=[...choices.keys()];
+      for(let i=0;i<ids.length;i+=200){
+        const group=ids.slice(i,i+200);
+        const present=new Set(await api('/api/files/present',{method:'POST',body:new URLSearchParams(group.map(id=>['id',id]))}));
+        if(serial!==request)return;
+        for(const id of group)if(!present.has(id))choices.delete(id);
+      }
+    }
+    lastRevision=result.revision;
+    const rowsChanged=JSON.stringify(result.items)!==JSON.stringify(files);files=result.items;top=result.top;covered=result.covered;total=result.total;if(!total){all=false;choices.clear();}
+    pager.update(result);if(rowsChanged)renderPage();else updateSelection();
+    document.getElementById('category-heading').textContent=category==='全部'?'全部文件':category;
+    count.textContent=result.matched;
+    message.hidden=result.matched>0;
+    message.textContent=total?'此分类暂无文件':'暂无共享文件';
+  }catch{
+    if(serial!==request)return;
+    message.hidden=false;message.textContent='暂时无法更新，请确认设备仍连接同一局域网。';
+  }
+}
+refresh();
+window.addEventListener('pageshow',refresh);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+setInterval(()=>{if(!document.hidden)refresh();},5000);
+</script></body></html>
+
+
+
+
+
+
+
+
+
+
+

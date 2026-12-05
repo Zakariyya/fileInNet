@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f8f7"><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"><title>近传 · 局域网文件传输</title></head>
+<body><header><div class="bar"><a class="brand" href="/"><span class="logo"><svg><use href="/icons.svg#brand"/></svg></span>近传</a><span class="brand-sub">局域网文件传输</span><span class="online" id="status">连接中</span></div></header>
+<main class="workspace">
+<div class="top-grid"><section id="drop" class="upload-panel"><div class="folder-art" aria-hidden="true"><div class="folder-back"></div><div class="art-sheet sheet-one"></div><div class="art-sheet sheet-two"><i></i><i></i></div><div class="folder-front"><svg><use href="/icons.svg#upload"/></svg></div></div>
+<div class="upload-body"><h2>添加共享文件</h2><p>拖放文件到这里，或从设备中选择</p><input type="file" multiple id="picker" hidden><button class="primary" id="choose"><svg><use href="/icons.svg#plus"/></svg>选择文件</button><label class="device-label">上传设备<input id="device-label" type="text" maxlength="40" aria-label="上传设备标签" title="可填写设备型号，例如 iPhone 12"></label></div></section>
+<section class="connection"><div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="connection-inner"><div class="card-heading"><svg><use href="/icons.svg#wifi"/></svg><h2>局域网连接</h2><button class="upload-qr" id="transfer-qr" disabled><svg><use href="/icons.svg#qr"/></svg>扫码传文件</button></div><p>同一网络的设备可通过此地址访问</p><div class="address"><span id="origin">正在连接…</span><button id="copy-origin" title="复制局域网地址" aria-label="复制局域网地址" disabled><svg><use href="/icons.svg#copy"/></svg></button></div></div></section></div>
+<section class="queue" id="queue" hidden><div class="queue-top"><h2 id="queue-title">待共享文件</h2><button id="share" class="primary">共享文件</button></div><div id="pending-list"></div></section>
+<section class="library"><div class="library-heading"><div class="title-row"><span class="section-icon"><svg><use href="/icons.svg#folder"/></svg></span><h2>共享文件</h2><span class="count" id="count">0</span></div><label class="search"><svg><use href="/icons.svg#search"/></svg><input type="search" id="search" placeholder="搜索文件" aria-label="搜索文件"></label></div>
+<div class="library-tools"><div class="tabs" role="group" aria-label="文件类型"><button aria-pressed="true">全部</button><button aria-pressed="false">图片</button><button aria-pressed="false">视频</button><button aria-pressed="false">音乐</button><button aria-pressed="false">文档</button><button aria-pressed="false">其他</button></div></div>
+<div id="files"></div><div class="empty" id="empty"><span class="empty-icon"><svg><use href="/icons.svg#inbox"/></svg></span><strong id="empty-title">正在读取文件</strong><p id="empty-help"></p></div>
+<nav class="pager" id="pager" aria-label="文件列表分页" hidden></nav><div class="library-foot"><span id="total">共 0 个文件</span><span><svg><use href="/icons.svg#monitor"/></svg>保存在本机</span></div></section></main>
+<dialog id="qr-dialog"><button class="dialog-close icon-btn" aria-label="关闭"><svg><use href="/icons.svg#close"/></svg></button><span class="section-icon"><svg><use href="/icons.svg#qr"/></svg></span><h2 id="qr-title"></h2><p id="qr-help"></p><div id="qr-box"></div><strong class="dialog-filename" id="qr-name"></strong><button id="copy-link" class="secondary"><svg><use href="/icons.svg#copy"/></svg>复制页面链接</button></dialog>
+<div id="toast" role="status"></div><script src="/app.js" type="module"></script></body></html>
+
+
+
+
+
+

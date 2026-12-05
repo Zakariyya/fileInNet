@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>接收文件 · 近传</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"></head><body><header><div class="bar"><a class="brand" href="/"><span class="logo"><svg><use href="/icons.svg#brand"/></svg></span>近传</a><span class="brand-sub">局域网文件接收</span></div></header><main><section class="receive-card"><div id="badge"></div><h1 id="name">正在读取文件</h1><p id="details">请保持局域网连接</p><a id="download" class="primary" hidden><svg><use href="/icons.svg#download"/></svg>下载文件</a></section></main><script type="module">
+import {api,bytes,kind,typeIcon} from '/common.js';
+import {showPreview,previewable} from '/media-preview.js';
+const id = location.pathname.split('/').pop();
+try {
+  const file = await api('/api/files/' + encodeURIComponent(id));
+  document.getElementById('badge').append(typeIcon(file.name));
+  document.getElementById('name').textContent = file.name;
+  document.getElementById('details').textContent = kind(file.name).label + ' · ' + bytes(file.size) + ' · 局域网传输';
+  const link = document.getElementById('download');
+  link.href = '/download/' + file.id;
+  link.hidden = false;
+  if(previewable(file)){
+    const preview=document.createElement('button');
+    preview.className='secondary';preview.textContent=kind(file.name).glyph==='video'?'播放视频':'查看图片';
+    preview.onclick=()=>showPreview(file);link.before(preview);
+  }
+} catch (err) {
+  document.getElementById('name').textContent = '无法接收文件';
+  document.getElementById('details').textContent = err.message;
+}
+</script></body></html>
+
