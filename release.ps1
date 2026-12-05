@@ -1,7 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)]
     [ValidatePattern('^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$')]
     [string]$Version
 )
@@ -15,7 +14,8 @@ $savedGoOS = $env:GOOS
 $savedGoArch = $env:GOARCH
 $savedCgo = $env:CGO_ENABLED
 $asset = 'JinChuan-windows-amd64.exe'
-$out = Join-Path $PSScriptRoot "dist/$Version"
+$outputFolder = if ($Version) { $Version } else { 'local' }
+$out = Join-Path $PSScriptRoot "dist/$outputFolder"
 $buildId = [guid]::NewGuid().ToString('N')
 $exe = Join-Path $out "$buildId.exe"
 $checksum = Join-Path $out "$buildId.sha256"
@@ -33,7 +33,14 @@ try {
     [void][IO.Directory]::CreateDirectory($out)
     & go build -mod=readonly -trimpath -ldflags '-H=windowsgui -s -w' -o $exe .
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
-    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($exe)
+    try {
+        $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
     [IO.File]::WriteAllText($checksum, "$hash  $asset`n", [Text.Encoding]::ASCII)
     Move-Item -Force -LiteralPath $exe -Destination (Join-Path $out $asset)
     Move-Item -Force -LiteralPath $checksum -Destination (Join-Path $out 'SHA256SUMS.txt')

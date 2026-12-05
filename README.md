@@ -6,6 +6,8 @@
 
 ## 构建和发布
 
+**自己构建**：在 64 位 Windows 安装 Go 1.25 或更高版本和 Node.js 22，双击项目根目录的 `build.cmd`（或在终端运行 `.\build.cmd`）。测试通过后，打开 `dist\local\JinChuan-windows-amd64.exe` 即可使用。
+
 维护者可在 Windows x64、Go 1.25 或更高版本和 Node.js 22 环境下运行以下命令。脚本会执行 Go 和网页测试，并将便携 EXE 和 `SHA256SUMS.txt` 写入 `dist/v1.0.0/`。
 
 ```powershell
