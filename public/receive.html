@@ -1,4 +1,9 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>接收文件 · 近传</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"></head><body><header><div class="bar"><a class="brand" href="/"><span class="logo"><svg><use href="/icons.svg#brand"/></svg></span>近传</a><span class="brand-sub">局域网文件接收</span></div></header><main><section class="receive-card"><div id="badge"></div><h1 id="name">正在读取文件</h1><p id="details">请保持局域网连接</p><a id="download" class="primary" hidden><svg><use href="/icons.svg#download"/></svg>下载文件</a></section></main><script type="module">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>接收文件 · 近传</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css"></head><body><header><div class="bar"><a class="brand" href="/"><span class="logo"><svg><use href="/icons.svg#brand"/></svg></span>近传</a><span class="brand-sub">局域网文件接收</span></div></header><main><section class="receive-card"><div id="badge"></div><h1 id="name">正在读取文件</h1><p id="details">请保持局域网连接</p><a id="download" class="primary" hidden><svg><use href="/icons.svg#download"/></svg>下载文件</a></section></main>
+<footer class="project-footer">
+  <div class="project-signature"><svg aria-hidden="true"><use href="/icons.svg#brand"/></svg><strong>近传</strong><span>fileInNet</span></div>
+  <a class="repo-link" href="https://github.com/Zakariyya/fileInNet" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 上查看近传项目仓库（新标签页）"><svg aria-hidden="true"><use href="/icons.svg#github"/></svg>GitHub 仓库<span aria-hidden="true">↗</span></a>
+</footer>
+<script type="module">
 import {api,bytes,kind,typeIcon} from '/common.js';
 import {showPreview,previewable,previewLabel} from '/media-preview.js';
 const id = location.pathname.split('/').pop();

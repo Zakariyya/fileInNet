@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="/mark.svg"><title>下载测速 · 近传</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div class="bar"><a href="/shared.html" class="brand"><span class="logo"><svg aria-hidden="true"><use href="/icons.svg#brand"/></svg></span>近传</a><a href="/shared.html" class="header-action secondary">返回共享文件</a></div></header>
+  <main class="mobile-library"><section class="receive-card">
+    <h1>局域网下载测速</h1>
+    <p>从电脑读取同一文件，比较单请求和四个并发请求。共读取约 32 MiB，不保存文件。请先暂停其他传输，并保持页面打开。</p>
+    <button class="primary" id="start">开始测速</button>
+    <p role="status" id="status"></p><ol id="rounds"></ol>
+  </section></main>
+<footer class="project-footer">
+  <div class="project-signature"><svg aria-hidden="true"><use href="/icons.svg#brand"/></svg><strong>近传</strong><span>fileInNet</span></div>
+  <a class="repo-link" href="https://github.com/Zakariyya/fileInNet" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 上查看近传项目仓库（新标签页）"><svg aria-hidden="true"><use href="/icons.svg#github"/></svg>GitHub 仓库<span aria-hidden="true">↗</span></a>
+</footer>
+  <script type="module">
+    import {api} from './common.js';
+    const sample=8*1024*1024;
+    const start=document.querySelector('#start'),status=document.querySelector('#status'),rounds=document.querySelector('#rounds');
+    async function sampleFile(){
+      for(let page=1;;page++){
+        const result=await api('/api/files?page='+page);
+        const file=result.items.find(f=>f.size>=sample);
+        if(file)return file;
+        if(page>=result.pages)throw Error('请先共享一个至少 8 MiB 的文件，再开始测速。');
+      }
+    }
+    start.onclick=async()=>{
+      start.disabled=true;rounds.replaceChildren();status.textContent='正在准备测试文件…';
+      const control=new AbortController();
+      const cancel=()=>control.abort();
+      window.addEventListener('pagehide',cancel,{once:true});
+      const timeout=setTimeout(cancel,180000);
+      try{
+        const file=await sampleFile();
+        let protocol='';
+        async function read(first,last,trial){
+          const url=new URL('/download/'+encodeURIComponent(file.id),location.href);
+          url.searchParams.set('probe',trial+'-'+first);
+          const response=await fetch(url,{headers:{Range:'bytes='+first+'-'+last},cache:'no-store',signal:control.signal});
+          if(response.status!==206||response.headers.get('Content-Range')!=='bytes '+first+'-'+last+'/'+file.size)
+            throw Error('服务器未返回预期的文件分片。请确认共享文件仍在。');
+          if((await response.arrayBuffer()).byteLength!==last-first+1)throw Error('分片接收不完整。');
+          const entry=performance.getEntriesByName?.(url.href).pop();
+          if(entry?.nextHopProtocol)protocol=entry.nextHopProtocol;
+        }
+        await read(0,65535,'warm');
+        const rates={1:[],4:[]};
+        for(const [index,count] of [1,4,4,1].entries()){
+          status.textContent='第 '+(index+1)+' / 4 轮：'+count+' 个请求，正在读取 8 MiB…';
+          const begin=performance.now();
+          await Promise.all(Array.from({length:count},(_,i)=>read(i*sample/count,(i+1)*sample/count-1,index)));
+          const rate=sample/1000/(performance.now()-begin);
+          rates[count].push(rate);
+          const row=document.createElement('li');row.textContent=count+' 个请求：'+rate.toFixed(2)+' MB/s';rounds.append(row);
+        }
+        const mean=n=>(rates[n][0]+rates[n][1])/2;
+        status.textContent='单请求 '+mean(1).toFixed(2)+' MB/s，四并发 '+mean(4).toFixed(2)+' MB/s（'+(mean(4)/mean(1)).toFixed(2)+' 倍）'+(protocol?' · '+protocol:'');
+      }catch(err){status.textContent=err.name==='AbortError'?'测速已中断或超时。':err.message;}
+      finally{clearTimeout(timeout);control.abort();window.removeEventListener('pagehide',cancel);start.disabled=false;}
+    };
+  </script>
+</body>
+</html>
